@@ -29,6 +29,8 @@ limitations under the License.
 #include <stdlib.h>
 #include <time.h>
 
+const bool temp_setting = true;
+
 __global__ void build_row_ind(const int *__restrict__ row_ptr,
                               int num_rows,
                               int *__restrict__ row_ind);
@@ -205,6 +207,21 @@ cupdlpx_result_t *optimize(const pdhg_parameters_t *params,
             display_iteration_stats(state, params->verbose);
         }
 
+        // Debug logging for algorithm analysis
+        if (params->verbose)
+        {
+            printf("[DEBUG] iter=%d | step_size=%.6e primal_weight=%.6e | primal_res_abs=%.6e primal_res_rel=%.6e | dual_res_abs=%.6e dual_res_rel=%.6e | gap=%.6e | fps_error=%.6e\n",
+                   state->total_count,
+                   state->step_size,
+                   state->primal_weight,
+                   state->absolute_primal_residual,
+                   state->relative_primal_residual,
+                   state->absolute_dual_residual,
+                   state->relative_dual_residual,
+                   state->relative_objective_gap,
+                   state->fixed_point_error);
+        }
+
         // Check Termination
         check_termination_criteria(state, &params->termination_criteria);
         if (state->termination_reason != TERMINATION_REASON_UNSPECIFIED)
@@ -217,7 +234,15 @@ cupdlpx_result_t *optimize(const pdhg_parameters_t *params,
                                                 params->termination_evaluation_frequency);
         if (do_restart)
         {
+            if (params->verbose)
+            {
+                printf("[RESTART] iter=%d | old_weight=%.6e", state->total_count, state->primal_weight);
+            }
             perform_restart(state, params);
+            if (params->verbose)
+            {
+                printf(" → new_weight=%.6e\n", state->primal_weight);
+            }
             sync_step_sizes_to_gpu(state);
         }
     }
@@ -704,6 +729,7 @@ __global__ void compute_next_primal_solution_kernel(
         double reflected = reflection_coeff * reflected_primal[i] +
                            (1.0 - reflection_coeff) * current_primal[i];
         current_primal[i] = weight * reflected + (1.0 - weight) * initial_primal[i];
+        //current_primal[i] = reflected; // No averaging to initial point
     }
 }
 
@@ -733,6 +759,7 @@ __global__ void compute_next_primal_solution_major_kernel(
         double reflected = reflection_coeff * reflected_primal[i] +
                            (1.0 - reflection_coeff) * current_primal[i];
         current_primal[i] = weight * reflected + (1.0 - weight) * initial_primal[i];
+        //current_primal[i] = reflected; // No averaging to initial point
     }
 }
 
@@ -914,6 +941,26 @@ static void rescale_solution(pdhg_solver_state_t *state)
 static void perform_restart(pdhg_solver_state_t *state,
                             const pdhg_parameters_t *params)
 {
+    if(params->verbose)
+    {
+        //print pdhg_primal_solution and pdhg_dual_solution for debugging
+        double *pdhg_primal_solution_h = (double *)safe_malloc(state->num_variables * sizeof(double));
+        double *pdhg_dual_solution_h = (double *)safe_malloc(state->num_constraints * sizeof(double));
+        CUDA_CHECK(cudaMemcpy(pdhg_primal_solution_h, state->pdhg_primal_solution, state->num_variables * sizeof(double), cudaMemcpyDeviceToHost));
+        CUDA_CHECK(cudaMemcpy(pdhg_dual_solution_h, state->pdhg_dual_solution, state->num_constraints * sizeof(double), cudaMemcpyDeviceToHost));
+        printf("PDHG primal solution (first 10 elements): ");
+        for (int i = 0; i < min(10, state->num_variables); ++i) {
+            printf("%e ", pdhg_primal_solution_h[i]);   
+            printf("\n");   
+        }
+        printf("PDHG dual solution (first 10 elements): ");
+        for (int i = 0; i < min(10, state->num_constraints); ++i) {
+            printf("%e ", pdhg_dual_solution_h[i]);   
+            printf("\n");   
+        }
+        free(pdhg_primal_solution_h);
+        free(pdhg_dual_solution_h);
+    }
     compute_delta_solution_kernel<<<state->num_blocks_primal_dual,
                                     THREADS_PER_BLOCK, 0, state->stream>>>(
         state->initial_primal_solution, state->pdhg_primal_solution,
@@ -931,6 +978,11 @@ static void perform_restart(pdhg_solver_state_t *state,
     double ratio_infeas =
         state->relative_dual_residual / state->relative_primal_residual;
 
+    //print primal_dist, dual_dist, ratio_infeas for debugging
+    if (params->verbose)
+    {
+        printf("Restart check: primal_dist = %e, dual_dist = %e, ratio_infeas = %e, rel_primal = %e, rel_dual = %e\n", primal_dist, dual_dist, ratio_infeas,state->relative_primal_residual, state->relative_dual_residual);
+    }
     if (primal_dist > 1e-16 && dual_dist > 1e-16 && primal_dist < 1e12 &&
         dual_dist < 1e12 && ratio_infeas > 1e-8 && ratio_infeas < 1e8)
     {
@@ -944,6 +996,11 @@ static void perform_restart(pdhg_solver_state_t *state,
                 params->restart_params.k_i * state->primal_weight_error_sum +
                 params->restart_params.k_d * delta_error);
         state->primal_weight_last_error = error;
+        if (params->verbose)
+        {
+            printf("Restart performed. Updated primal weight: %e\n",
+                   state->primal_weight);
+        }
     }
     else
     {
@@ -989,6 +1046,9 @@ static void initialize_step_size_and_primal_weight(pdhg_solver_state_t *state,
         double max_sv = estimate_maximum_singular_value(
             state->sparse_handle, state->blas_handle, state->constraint_matrix,
             state->constraint_matrix_t, params->sv_max_iter, params->sv_tol);
+        if (temp_setting){
+            max_sv = 7;
+        }
         state->step_size = 0.998 / max_sv;
     }
 
@@ -1002,6 +1062,13 @@ static void initialize_step_size_and_primal_weight(pdhg_solver_state_t *state,
                                (state->constraint_bound_norm + 1.0);
     }
     state->best_primal_weight = state->primal_weight;
+
+    //print out initial step size and primal weight for debugging
+    if (params->verbose)
+    {
+        printf("Initial step size: %e\n", state->step_size);
+        printf("Initial primal weight: %e\n", state->primal_weight);    
+    }
 }
 
 static void compute_fixed_point_error(pdhg_solver_state_t *state)
