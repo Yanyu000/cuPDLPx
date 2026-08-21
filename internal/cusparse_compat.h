@@ -25,3 +25,35 @@ typedef void *cusparseSpMVOpPlan_t;
 #endif
 
 #endif // USE_HIP
+
+// -----------------------------------------------------------------------------
+// SpMV algorithm selection (experimental, default OFF)
+// -----------------------------------------------------------------------------
+// ALG2 is the shipped default: it is bit-wise deterministic across runs but
+// splits each CSR SpMV into a partial-product kernel plus a fixup kernel, which
+// doubles the number of SpMV nodes captured into the PDHG CUDA Graph.
+// ALG1 is the single-kernel, non-deterministic (atomics-based) alternative.
+// Enable only via -DCUPDLPX_SPMV_ALG1=ON; every other build keeps ALG2.
+#ifndef CUPDLPX_SPMV_ALG1
+#define CUPDLPX_SPMV_ALG1 0
+#endif
+
+#if CUPDLPX_SPMV_ALG1
+#define CUPDLPX_SPMV_CSR_ALG CUSPARSE_SPMV_CSR_ALG1
+#else
+#define CUPDLPX_SPMV_CSR_ALG CUSPARSE_SPMV_CSR_ALG2
+#endif
+
+#if CUPDLPX_HAS_SPMVOP
+#if CUPDLPX_SPMV_ALG1
+#define CUPDLPX_SPMVOP_ALG CUSPARSE_SPMVOP_ALG1
+#define CUPDLPX_SPMV_ALG_NAME "SPMVOP_ALG1 (experimental)"
+#else
+#define CUPDLPX_SPMVOP_ALG CUSPARSE_SPMVOP_ALG2
+#define CUPDLPX_SPMV_ALG_NAME "SPMVOP_ALG2 (default)"
+#endif
+#elif CUPDLPX_SPMV_ALG1
+#define CUPDLPX_SPMV_ALG_NAME "CSR_ALG1 (experimental)"
+#else
+#define CUPDLPX_SPMV_ALG_NAME "CSR_ALG2 (default)"
+#endif

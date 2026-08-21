@@ -111,6 +111,15 @@ cmake_dependent_option(CUPDLPX_BUILD_PYTHON "Build the cuPDLPx Python bindings" 
 cmake_dependent_option(CUPDLPX_BUILD_CLI "Build the cuPDLPx command-line executable" ON "CUPDLPX_BUILD_STATIC_LIB" OFF)
 cmake_dependent_option(CUPDLPX_BUILD_TESTS "Build the cuPDLPx test suite" OFF "CUPDLPX_BUILD_STATIC_LIB" OFF)
 
+# Experimental: select the single-kernel, non-deterministic cuSPARSE SpMV
+# algorithm (CSR_ALG1 / SPMVOP_ALG1) instead of the deterministic ALG2 default.
+# Keep OFF for released builds; see internal/cusparse_compat.h.
+option(CUPDLPX_SPMV_ALG1 "Experimental: use cuSPARSE SpMV ALG1 instead of the deterministic ALG2 default" OFF)
+if(CUPDLPX_SPMV_ALG1)
+    message(STATUS "cuPDLPx: EXPERIMENTAL cuSPARSE SpMV ALG1 enabled (non-deterministic; default is ALG2)")
+    target_compile_definitions(cupdlpx_compile_flags INTERFACE CUPDLPX_SPMV_ALG1=1)
+endif()
+
 if(WIN32 AND CUPDLPX_BUILD_CLI)
     message(STATUS "Disabling CUPDLPX_BUILD_CLI on Windows (MSVC) due to getopt.h/libgen.h dependency.")
     set(CUPDLPX_BUILD_CLI OFF CACHE BOOL "Build the cuPDLPx command-line executable" FORCE)

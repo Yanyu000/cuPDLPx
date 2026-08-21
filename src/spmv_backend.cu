@@ -54,7 +54,7 @@ void cupdlpx_spmv_buffer_size(cusparseHandle_t sparse_handle,
                                              vec_y,
                                              vec_y,
                                              CUDA_R_64F,
-                                             CUSPARSE_SPMVOP_ALG2,
+                                             CUPDLPX_SPMVOP_ALG,
                                              buffer_size));
 #else
     CUSPARSE_CHECK(cusparseSpMV_bufferSize(sparse_handle,
@@ -65,7 +65,7 @@ void cupdlpx_spmv_buffer_size(cusparseHandle_t sparse_handle,
                                            &HOST_ZERO,
                                            vec_y,
                                            CUDA_R_64F,
-                                           CUSPARSE_SPMV_CSR_ALG2,
+                                           CUPDLPX_SPMV_CSR_ALG,
                                            buffer_size));
 #endif
 }
@@ -89,7 +89,7 @@ void cupdlpx_spmv_prepare(cusparseHandle_t sparse_handle,
                                               vec_y,
                                               vec_y,
                                               CUDA_R_64F,
-                                              CUSPARSE_SPMVOP_ALG2,
+                                              CUPDLPX_SPMVOP_ALG,
                                               buffer));
     CUSPARSE_CHECK(cusparseSpMVOp_createPlan(sparse_handle, local_descr, &local_plan, NULL, 0));
     *descr = (void *)local_descr;
@@ -105,7 +105,7 @@ void cupdlpx_spmv_prepare(cusparseHandle_t sparse_handle,
                                            &HOST_ZERO,
                                            vec_y,
                                            CUDA_R_64F,
-                                           CUSPARSE_SPMV_CSR_ALG2,
+                                           CUPDLPX_SPMV_CSR_ALG,
                                            buffer));
 #endif
 }
@@ -149,7 +149,7 @@ void cupdlpx_spmv_execute(cusparseHandle_t sparse_handle,
                                 &HOST_ZERO,
                                 vec_y,
                                 CUDA_R_64F,
-                                CUSPARSE_SPMV_CSR_ALG2,
+                                CUPDLPX_SPMV_CSR_ALG,
                                 buffer));
 #endif
 }
