@@ -629,7 +629,8 @@ static pdhg_solver_state_t *initialize_solver_state(const lp_problem_t *working_
                                               state->pdhg_primal_solution,
                                               state->primal_product,
                                               state->pdhg_dual_solution,
-                                              state->dual_product);
+                                              state->dual_product,
+                                              CUPDLPX_SPMV_ALG1 != 0);
 
     free(ones_dual_h);
     if (params->verbose)
@@ -1037,13 +1038,24 @@ static void initialize_step_size_and_primal_weight(pdhg_solver_state_t *state, c
     }
     else
     {
+        int power_iteration_count = 0;
         double max_sv = estimate_maximum_singular_value(state->sparse_handle,
                                                         state->blas_handle,
                                                         state->constraint_matrix,
                                                         state->constraint_matrix_t,
                                                         params->sv_max_iter,
-                                                        params->sv_tol);
+                                                        params->sv_tol,
+                                                        &power_iteration_count);
         state->step_size = 0.998 / max_sv;
+        const char *power_iteration_stats = getenv("CUPDLPX_POWER_ITERATION_STATS");
+        if (power_iteration_stats && power_iteration_stats[0] != '\0' && power_iteration_stats[0] != '0')
+        {
+            fprintf(stderr,
+                    "cupdlpx_power_iteration: iterations=%d estimate=%.17g initial_step_size=%.17g\n",
+                    power_iteration_count,
+                    max_sv,
+                    state->step_size);
+        }
     }
 
     if (params->bound_objective_rescaling)

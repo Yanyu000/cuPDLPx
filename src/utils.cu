@@ -68,7 +68,8 @@ double estimate_maximum_singular_value(cusparseHandle_t sparse_handle,
                                        const cu_sparse_matrix_csr_t *A,
                                        const cu_sparse_matrix_csr_t *AT,
                                        int max_iterations,
-                                       double tolerance)
+                                       double tolerance,
+                                       int *iteration_count)
 {
     const int m = A->num_rows;
     const int n = A->num_cols;
@@ -127,17 +128,19 @@ double estimate_maximum_singular_value(cusparseHandle_t sparse_handle,
     void *dBufferAT = NULL;
     void *dBufferA = NULL;
     size_t bufferSizeAT = 0, bufferSizeA = 0;
-    cupdlpx_spmv_buffer_size(sparse_handle, matAT, vecNextEigen, vecDual, &bufferSizeAT);
-    cupdlpx_spmv_buffer_size(sparse_handle, matA, vecDual, vecEigen, &bufferSizeA);
+    cupdlpx_spmv_buffer_size(sparse_handle, matAT, vecNextEigen, vecDual, false, &bufferSizeAT);
+    cupdlpx_spmv_buffer_size(sparse_handle, matA, vecDual, vecEigen, false, &bufferSizeA);
 
     CUDA_CHECK(cudaMalloc(&dBufferAT, bufferSizeAT));
     CUDA_CHECK(cudaMalloc(&dBufferA, bufferSizeA));
 
-    cupdlpx_spmv_prepare(sparse_handle, matAT, vecNextEigen, vecDual, dBufferAT, &descrAT, &planAT);
-    cupdlpx_spmv_prepare(sparse_handle, matA, vecDual, vecEigen, dBufferA, &descrA, &planA);
+    cupdlpx_spmv_prepare(sparse_handle, matAT, vecNextEigen, vecDual, dBufferAT, &descrAT, &planAT, false);
+    cupdlpx_spmv_prepare(sparse_handle, matA, vecDual, vecEigen, dBufferA, &descrA, &planA, false);
 
+    int completed_iterations = 0;
     for (int i = 0; i < max_iterations; ++i)
     {
+        completed_iterations = i + 1;
         CUDA_CHECK(cudaMemcpy(next_eigenvector_d, eigenvector_d, m * sizeof(double), cudaMemcpyDeviceToDevice));
         double eigenvector_norm;
         CUBLAS_CHECK(cublasDnrm2_v2_64(blas_handle, m, next_eigenvector_d, 1, &eigenvector_norm));
@@ -145,8 +148,8 @@ double estimate_maximum_singular_value(cusparseHandle_t sparse_handle,
         double inv_eigenvector_norm = 1.0 / eigenvector_norm;
         CUBLAS_CHECK(cublasDscal(blas_handle, m, &inv_eigenvector_norm, next_eigenvector_d, 1));
 
-        cupdlpx_spmv_execute(sparse_handle, matAT, vecNextEigen, vecDual, dBufferAT, planAT);
-        cupdlpx_spmv_execute(sparse_handle, matA, vecDual, vecEigen, dBufferA, planA);
+        cupdlpx_spmv_execute(sparse_handle, matAT, vecNextEigen, vecDual, dBufferAT, planAT, false);
+        cupdlpx_spmv_execute(sparse_handle, matA, vecDual, vecEigen, dBufferA, planA, false);
 
         CUBLAS_CHECK(cublasDdot(blas_handle, m, next_eigenvector_d, 1, eigenvector_d, 1, &sigma_max_sq));
 
@@ -174,6 +177,8 @@ double estimate_maximum_singular_value(cusparseHandle_t sparse_handle,
     CUDA_CHECK(cudaFree(next_eigenvector_d));
     CUDA_CHECK(cudaFree(dual_product_d));
 
+    if (iteration_count)
+        *iteration_count = completed_iterations;
     return sqrt(sigma_max_sq);
 }
 

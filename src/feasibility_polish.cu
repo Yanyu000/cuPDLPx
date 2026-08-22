@@ -345,7 +345,8 @@ static pdhg_solver_state_t *initialize_primal_feas_polish_state(const pdhg_solve
                                                      primal_state->pdhg_primal_solution,
                                                      primal_state->primal_product,
                                                      primal_state->pdhg_dual_solution,
-                                                     primal_state->dual_product);
+                                                     primal_state->dual_product,
+                                                     false);
 
     return primal_state;
 }
@@ -487,7 +488,8 @@ static pdhg_solver_state_t *initialize_dual_feas_polish_state(const pdhg_solver_
                                                    dual_state->pdhg_primal_solution,
                                                    dual_state->primal_product,
                                                    dual_state->pdhg_dual_solution,
-                                                   dual_state->dual_product);
+                                                   dual_state->dual_product,
+                                                   false);
 
     return dual_state;
 }

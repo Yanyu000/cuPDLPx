@@ -38,18 +38,14 @@ typedef void *cusparseSpMVOpPlan_t;
 #define CUPDLPX_SPMV_ALG1 0
 #endif
 
-#if CUPDLPX_SPMV_ALG1
-#define CUPDLPX_SPMV_CSR_ALG CUSPARSE_SPMV_CSR_ALG1
-#else
-#define CUPDLPX_SPMV_CSR_ALG CUSPARSE_SPMV_CSR_ALG2
-#endif
+#define CUPDLPX_SPMV_CSR_ALGORITHM(use_alg1)                                                                    \
+    ((use_alg1) ? CUSPARSE_SPMV_CSR_ALG1 : CUSPARSE_SPMV_CSR_ALG2)
 
 #if CUPDLPX_HAS_SPMVOP
+#define CUPDLPX_SPMVOP_ALGORITHM(use_alg1) ((use_alg1) ? CUSPARSE_SPMVOP_ALG1 : CUSPARSE_SPMVOP_ALG2)
 #if CUPDLPX_SPMV_ALG1
-#define CUPDLPX_SPMVOP_ALG CUSPARSE_SPMVOP_ALG1
 #define CUPDLPX_SPMV_ALG_NAME "SPMVOP_ALG1 (experimental)"
 #else
-#define CUPDLPX_SPMVOP_ALG CUSPARSE_SPMVOP_ALG2
 #define CUPDLPX_SPMV_ALG_NAME "SPMVOP_ALG2 (default)"
 #endif
 #elif CUPDLPX_SPMV_ALG1

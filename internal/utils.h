@@ -76,7 +76,8 @@ extern "C"
                                            const cu_sparse_matrix_csr_t *A,
                                            const cu_sparse_matrix_csr_t *AT,
                                            int max_iterations,
-                                           double tolerance);
+                                           double tolerance,
+                                           int *iteration_count);
 
     bool cupdlpx_use_spmvop_by_default(void);
 
@@ -84,6 +85,7 @@ extern "C"
                                   cusparseSpMatDescr_t mat,
                                   cusparseDnVecDescr_t vec_x,
                                   cusparseDnVecDescr_t vec_y,
+                                  bool use_alg1,
                                   size_t *buffer_size);
 
     void cupdlpx_spmv_prepare(cusparseHandle_t sparse_handle,
@@ -92,7 +94,8 @@ extern "C"
                               cusparseDnVecDescr_t vec_y,
                               void *buffer,
                               void **descr,
-                              void **plan);
+                              void **plan,
+                              bool use_alg1);
 
     void cupdlpx_spmv_release(void *descr, void *plan);
 
@@ -101,7 +104,8 @@ extern "C"
                               cusparseDnVecDescr_t vec_x,
                               cusparseDnVecDescr_t vec_y,
                               void *buffer,
-                              void *plan);
+                              void *plan,
+                              bool use_alg1);
 
     void *cupdlpx_spmv_ctx_create(cusparseHandle_t sparse_handle,
                                   const cu_sparse_matrix_csr_t *A,
@@ -109,7 +113,8 @@ extern "C"
                                   const double *ax_x_init,
                                   double *ax_y_init,
                                   const double *atx_x_init,
-                                  double *atx_y_init);
+                                  double *atx_y_init,
+                                  bool use_alg1);
 
     void cupdlpx_spmv_ctx_destroy(void *ctx);
 

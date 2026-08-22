@@ -33,6 +33,7 @@ typedef struct
     void *ax_plan;
     void *atx_descr;
     void *atx_plan;
+    bool use_alg1;
 } cupdlpx_spmv_ctx_t;
 
 bool cupdlpx_use_spmvop_by_default(void)
@@ -44,6 +45,7 @@ void cupdlpx_spmv_buffer_size(cusparseHandle_t sparse_handle,
                               cusparseSpMatDescr_t mat,
                               cusparseDnVecDescr_t vec_x,
                               cusparseDnVecDescr_t vec_y,
+                              bool use_alg1,
                               size_t *buffer_size)
 {
 #if CUPDLPX_HAS_SPMVOP
@@ -54,7 +56,7 @@ void cupdlpx_spmv_buffer_size(cusparseHandle_t sparse_handle,
                                              vec_y,
                                              vec_y,
                                              CUDA_R_64F,
-                                             CUPDLPX_SPMVOP_ALG,
+                                             CUPDLPX_SPMVOP_ALGORITHM(use_alg1),
                                              buffer_size));
 #else
     CUSPARSE_CHECK(cusparseSpMV_bufferSize(sparse_handle,
@@ -65,7 +67,7 @@ void cupdlpx_spmv_buffer_size(cusparseHandle_t sparse_handle,
                                            &HOST_ZERO,
                                            vec_y,
                                            CUDA_R_64F,
-                                           CUPDLPX_SPMV_CSR_ALG,
+                                           CUPDLPX_SPMV_CSR_ALGORITHM(use_alg1),
                                            buffer_size));
 #endif
 }
@@ -76,7 +78,8 @@ void cupdlpx_spmv_prepare(cusparseHandle_t sparse_handle,
                           cusparseDnVecDescr_t vec_y,
                           void *buffer,
                           void **descr,
-                          void **plan)
+                          void **plan,
+                          bool use_alg1)
 {
 #if CUPDLPX_HAS_SPMVOP
     cusparseSpMVOpDescr_t local_descr = NULL;
@@ -89,7 +92,7 @@ void cupdlpx_spmv_prepare(cusparseHandle_t sparse_handle,
                                               vec_y,
                                               vec_y,
                                               CUDA_R_64F,
-                                              CUPDLPX_SPMVOP_ALG,
+                                              CUPDLPX_SPMVOP_ALGORITHM(use_alg1),
                                               buffer));
     CUSPARSE_CHECK(cusparseSpMVOp_createPlan(sparse_handle, local_descr, &local_plan, NULL, 0));
     *descr = (void *)local_descr;
@@ -105,7 +108,7 @@ void cupdlpx_spmv_prepare(cusparseHandle_t sparse_handle,
                                            &HOST_ZERO,
                                            vec_y,
                                            CUDA_R_64F,
-                                           CUPDLPX_SPMV_CSR_ALG,
+                                           CUPDLPX_SPMV_CSR_ALGORITHM(use_alg1),
                                            buffer));
 #endif
 }
@@ -132,11 +135,13 @@ void cupdlpx_spmv_execute(cusparseHandle_t sparse_handle,
                           cusparseDnVecDescr_t vec_x,
                           cusparseDnVecDescr_t vec_y,
                           void *buffer,
-                          void *plan)
+                          void *plan,
+                          bool use_alg1)
 {
 #if CUPDLPX_HAS_SPMVOP
     (void)mat;
     (void)buffer;
+    (void)use_alg1;
     CUSPARSE_CHECK(
         cusparseSpMVOp(sparse_handle, (cusparseSpMVOpPlan_t)plan, &HOST_ONE, &HOST_ZERO, vec_x, vec_y, vec_y));
 #else
@@ -149,7 +154,7 @@ void cupdlpx_spmv_execute(cusparseHandle_t sparse_handle,
                                 &HOST_ZERO,
                                 vec_y,
                                 CUDA_R_64F,
-                                CUPDLPX_SPMV_CSR_ALG,
+                                CUPDLPX_SPMV_CSR_ALGORITHM(use_alg1),
                                 buffer));
 #endif
 }
@@ -160,9 +165,11 @@ void *cupdlpx_spmv_ctx_create(cusparseHandle_t sparse_handle,
                               const double *ax_x_init,
                               double *ax_y_init,
                               const double *atx_x_init,
-                              double *atx_y_init)
+                              double *atx_y_init,
+                              bool use_alg1)
 {
     cupdlpx_spmv_ctx_t *ctx = (cupdlpx_spmv_ctx_t *)safe_calloc(1, sizeof(cupdlpx_spmv_ctx_t));
+    ctx->use_alg1 = use_alg1;
     size_t ax_buffer_size = 0;
     size_t atx_buffer_size = 0;
 
@@ -195,15 +202,31 @@ void *cupdlpx_spmv_ctx_create(cusparseHandle_t sparse_handle,
     CUSPARSE_CHECK(cusparseCreateDnVec(&ctx->vec_atx_x, AT->num_cols, (void *)atx_x_init, CUDA_R_64F));
     CUSPARSE_CHECK(cusparseCreateDnVec(&ctx->vec_atx_y, AT->num_rows, atx_y_init, CUDA_R_64F));
 
-    cupdlpx_spmv_buffer_size(sparse_handle, ctx->matA, ctx->vec_ax_x, ctx->vec_ax_y, &ax_buffer_size);
-    cupdlpx_spmv_buffer_size(sparse_handle, ctx->matAT, ctx->vec_atx_x, ctx->vec_atx_y, &atx_buffer_size);
+    cupdlpx_spmv_buffer_size(
+        sparse_handle, ctx->matA, ctx->vec_ax_x, ctx->vec_ax_y, ctx->use_alg1, &ax_buffer_size);
+    cupdlpx_spmv_buffer_size(
+        sparse_handle, ctx->matAT, ctx->vec_atx_x, ctx->vec_atx_y, ctx->use_alg1, &atx_buffer_size);
     CUDA_CHECK(cudaMalloc(&ctx->ax_buffer, ax_buffer_size));
     CUDA_CHECK(cudaMalloc(&ctx->atx_buffer, atx_buffer_size));
 
     cupdlpx_spmv_prepare(
-        sparse_handle, ctx->matA, ctx->vec_ax_x, ctx->vec_ax_y, ctx->ax_buffer, &ctx->ax_descr, &ctx->ax_plan);
+        sparse_handle,
+        ctx->matA,
+        ctx->vec_ax_x,
+        ctx->vec_ax_y,
+        ctx->ax_buffer,
+        &ctx->ax_descr,
+        &ctx->ax_plan,
+        ctx->use_alg1);
     cupdlpx_spmv_prepare(
-        sparse_handle, ctx->matAT, ctx->vec_atx_x, ctx->vec_atx_y, ctx->atx_buffer, &ctx->atx_descr, &ctx->atx_plan);
+        sparse_handle,
+        ctx->matAT,
+        ctx->vec_atx_x,
+        ctx->vec_atx_y,
+        ctx->atx_buffer,
+        &ctx->atx_descr,
+        &ctx->atx_plan,
+        ctx->use_alg1);
 
     return (void *)ctx;
 }
@@ -261,7 +284,8 @@ void cupdlpx_spmv_Ax(cusparseHandle_t sparse_handle, void *ctx_void, const doubl
     cupdlpx_spmv_ctx_t *ctx = (cupdlpx_spmv_ctx_t *)ctx_void;
     CUSPARSE_CHECK(cusparseDnVecSetValues(ctx->vec_ax_x, (void *)x));
     CUSPARSE_CHECK(cusparseDnVecSetValues(ctx->vec_ax_y, y));
-    cupdlpx_spmv_execute(sparse_handle, ctx->matA, ctx->vec_ax_x, ctx->vec_ax_y, ctx->ax_buffer, ctx->ax_plan);
+    cupdlpx_spmv_execute(
+        sparse_handle, ctx->matA, ctx->vec_ax_x, ctx->vec_ax_y, ctx->ax_buffer, ctx->ax_plan, ctx->use_alg1);
 }
 
 void cupdlpx_spmv_ATx(cusparseHandle_t sparse_handle, void *ctx_void, const double *x, double *y)
@@ -269,5 +293,6 @@ void cupdlpx_spmv_ATx(cusparseHandle_t sparse_handle, void *ctx_void, const doub
     cupdlpx_spmv_ctx_t *ctx = (cupdlpx_spmv_ctx_t *)ctx_void;
     CUSPARSE_CHECK(cusparseDnVecSetValues(ctx->vec_atx_x, (void *)x));
     CUSPARSE_CHECK(cusparseDnVecSetValues(ctx->vec_atx_y, y));
-    cupdlpx_spmv_execute(sparse_handle, ctx->matAT, ctx->vec_atx_x, ctx->vec_atx_y, ctx->atx_buffer, ctx->atx_plan);
+    cupdlpx_spmv_execute(
+        sparse_handle, ctx->matAT, ctx->vec_atx_x, ctx->vec_atx_y, ctx->atx_buffer, ctx->atx_plan, ctx->use_alg1);
 }

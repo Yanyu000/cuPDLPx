@@ -35,6 +35,27 @@ Our work is presented in two papers:
 >
 > On AMD GPUs the solver uses the `hipsparseSpMV` backend via hipSPARSE.
 
+The deterministic ALG2 algorithm is the default for both `cusparseSpMV` and
+`cusparseSpMVOp`. An experimental ALG1 build is available for the main PDHG
+loop:
+
+```bash
+cmake -S . -B build-alg1 -DCUPDLPX_SPMV_ALG1=ON
+cmake --build build-alg1
+```
+
+ALG1 can reduce SpMV kernel launches, but it uses an atomics-based reduction
+whose floating-point results can vary across runs. Status and convergence must
+therefore be validated for the target datasets before deployment. Power
+iteration and feasibility polishing remain on deterministic ALG2 even in an
+ALG1 build. To roll back, use a normal build or explicitly configure
+`-DCUPDLPX_SPMV_ALG1=OFF`:
+
+```bash
+cmake -S . -B build-default -DCUPDLPX_SPMV_ALG1=OFF
+cmake --build build-default
+```
+
 ### Build from Source
 Clone the repository and compile the project using CMake.
 ```bash
